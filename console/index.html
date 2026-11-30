@@ -151,6 +151,7 @@ pre.sql{background:var(--noite);color:#D6DEEA;border-radius:12px;padding:14px;fo
     <button class="nav on" data-v="geral"><i class="ti ti-layout-dashboard" aria-hidden="true"></i> Visão geral</button>
     <button class="nav" data-v="redes"><i class="ti ti-building-community" aria-hidden="true"></i> Redes</button>
     <button class="nav" data-v="leads"><i class="ti ti-address-book" aria-hidden="true"></i> Contatos do site</button>
+    <button class="nav" data-v="propostas"><i class="ti ti-file-dollar" aria-hidden="true"></i> Propostas</button>
     <button class="nav" data-v="eventos"><i class="ti ti-history" aria-hidden="true"></i> Atividade</button>
     <button class="nav" data-v="conta"><i class="ti ti-shield-lock" aria-hidden="true"></i> Conta</button>
     <div class="rodape">Sincronização automática a cada 6 h.<br><button class="nav" id="b-sair" style="padding:0;height:32px"><i class="ti ti-logout" aria-hidden="true"></i> Sair</button></div>
@@ -218,6 +219,7 @@ function render(){
   if(S.v==='geral')v.innerHTML=vGeral();
   else if(S.v==='redes')v.innerHTML=vRedes();
   else if(S.v==='eventos')v.innerHTML=vEventos();
+  else if(S.v==='propostas'){v.innerHTML='<div class="topo"><div><h1>Propostas</h1></div></div><section class="painel"><div class="vazio">Carregando...</div></section>';carregarPropostas();}
   else if(S.v==='leads'){v.innerHTML='<div class="topo"><div><h1>Contatos do site</h1><p>Pedidos de demonstração enviados pelo formulário.</p></div></div><section class="painel"><div class="vazio">Carregando...</div></section>';carregarLeads();}
   else v.innerHTML=vConta();
 }
@@ -260,7 +262,7 @@ function vRedes(){
 }
 function vEventos(){
   var E=S.d.eventos||[];
-  var nome={login:'Entrou no Console',acesso_configurado:'Acesso configurado',senha_trocada:'Senha trocada',rede_criada:'Rede criada',rede_editada:'Rede editada',token_trocado:'Token do conector trocado',hotel_adicionado:'Hotel adicionado',hotel_editado:'Hotel editado',hotel_lixeira:'Hotel para a lixeira',hotel_restaurado:'Hotel restaurado',hotel_excluido:'Hotel excluído de vez',sync_manual:'Atualização manual'};
+  var nome={login:'Entrou no Console',acesso_configurado:'Acesso configurado',senha_trocada:'Senha trocada',rede_criada:'Rede criada',rede_editada:'Rede editada',token_trocado:'Token do conector trocado',hotel_adicionado:'Hotel adicionado',hotel_editado:'Hotel editado',hotel_lixeira:'Hotel para a lixeira',hotel_restaurado:'Hotel restaurado',hotel_excluido:'Hotel excluído de vez',sync_manual:'Atualização manual',proposta_criada:'Proposta criada',proposta_editada:'Proposta editada',proposta_excluida:'Proposta excluída',precos_salvos:'Tabela de preços salva'};
   return '<div class="topo"><div><h1>Atividade</h1><p>As últimas 40 ações no Console.</p></div></div><section class="painel">'+
     (E.length?E.map(function(e){var d=e.detalhe||{};var extra=d.hotel||d.nome||'';return '<div class="ev"><time>'+dt(e.em)+'</time><div><b>'+esc(nome[e.acao]||e.acao)+'</b>'+(e.rede?' · '+esc(e.rede):'')+(extra?' · '+esc(extra):'')+'</div></div>';}).join(''):'<div class="vazio">Nada registrado ainda.</div>')+'</section>';
 }
@@ -277,13 +279,176 @@ async function trocarSenha(ev){ev.preventDefault();var m=$('c-msg');
   catch(e){m.innerHTML='<div class="erro">'+esc(msgErro(e))+'</div>';}}
 
 var LEADS=[];
-async function carregarLeads(){try{LEADS=await rpc('prumo_leads',{p_token:S.tk})||[];}catch(e){LEADS=[];toast(msgErro(e));}if(S.v==='leads')$('vista').innerHTML=vLeads();}
+async function carregarLeads(){try{var r=await Promise.all([rpc('prumo_leads',{p_token:S.tk}),rpc('prumo_propostas',{p_token:S.tk}),rpc('prumo_precos',{p_token:S.tk})]);LEADS=r[0]||[];PROP=r[1]||[];PRECOS=r[2];}catch(e){LEADS=[];toast(msgErro(e));}if(S.v==='leads')$('vista').innerHTML=vLeads();}
 function vLeads(){var st={novo:['teste','Novo'],contatado:['warn','Contatado'],proposta:['warn','Proposta'],fechado:['ok','Fechado'],descartado:['off','Descartado']};
   return '<div class="topo"><div><h1>Contatos do site</h1><p>Pedidos de demonstração enviados pelo formulário.</p></div></div><section class="painel">'+
-  (LEADS.length?'<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Nome</th><th>Empresa</th><th class="n">Hotéis</th><th class="n">Aptos</th><th>Contato</th><th>Situação</th></tr></thead><tbody>'+
-   LEADS.map(function(l,i){return '<tr><td>'+dt(l.em)+'</td><td><b>'+esc(l.nome)+'</b>'+(l.mensagem?'<div class="sync" style="max-width:320px;white-space:normal">'+esc(l.mensagem)+'</div>':'')+'</td><td>'+esc(l.empresa||'—')+'</td><td class="n">'+(l.hoteis==null?'—':n(l.hoteis))+'</td><td class="n">'+(l.aptos==null?'—':n(l.aptos))+'</td><td>'+(l.email?'<a href="mailto:'+esc(l.email)+'">'+esc(l.email)+'</a><br>':'')+esc(l.fone||'')+'</td>'+
+  (LEADS.length?'<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Nome</th><th>Empresa</th><th class="n">Hotéis</th><th class="n">Aptos</th><th>Contato</th><th class="n">Proposta</th><th>Situação</th></tr></thead><tbody>'+
+   LEADS.map(function(l,i){return '<tr><td>'+dt(l.em)+'</td><td><b>'+esc(l.nome)+'</b>'+(l.mensagem?'<div class="sync" style="max-width:320px;white-space:normal">'+esc(l.mensagem)+'</div>':'')+'</td><td>'+esc(l.empresa||'—')+'</td><td class="n">'+(l.hoteis==null?'—':n(l.hoteis))+'</td><td class="n">'+(l.aptos==null?'—':n(l.aptos))+'</td><td>'+(l.email?'<a href="mailto:'+esc(l.email)+'">'+esc(l.email)+'</a><br>':'')+esc(l.fone||'')+'</td>'+leadProp(l)+
     '<td><select aria-label="Situação do contato" onchange="leadStatus('+i+',this.value)">'+Object.keys(st).map(function(k){return '<option value="'+k+'"'+(l.status===k?' selected':'')+'>'+st[k][1]+'</option>';}).join('')+'</select></td></tr>';}).join('')+'</tbody></table></div>':'<div class="vazio">Nenhum contato recebido ainda.</div>')+'</section>';}
+function leadProp(l){var k=PROP.findIndex(function(p){return p.lead_id===l.id;});
+  if(k<0)return '<td class="n"><button class="btn sm" onclick="propostaForm(null,LEADS['+LEADS.indexOf(l)+'])">Montar</button></td>';
+  return '<td class="n"><button class="btn sm" onclick="propostaForm('+k+')" title="'+esc(PROP[k].numero)+'"><b>'+brl(PROP[k].valores&&PROP[k].valores.total)+'</b></button></td>';}
 async function leadStatus(i,v){try{await rpc('prumo_lead_status',{p_token:S.tk,p_id:LEADS[i].id,p_status:v,p_obs:LEADS[i].obs||null});LEADS[i].status=v;toast('Situação salva.');}catch(e){toast(msgErro(e));}}
+
+/* ---------- propostas e tabela de precos ---------- */
+var PROP=[],PRECOS=null,PE=null,_simT=null;
+function brl(v){return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+function dia(v){if(!v)return '—';return new Date(String(v).length<=10?v+'T12:00':v).toLocaleDateString('pt-BR');}
+var PST={rascunho:['teste','Rascunho'],enviada:['warn','Enviada'],aceita:['ok','Aceita'],recusada:['off','Recusada']};
+function propNome(p){return p.empresa||p.cliente||'Sem nome';}
+function propAptos(p){return (p.hoteis||[]).reduce(function(s,h){return s+(+h.aptos||0);},0);}
+async function carregarPropostas(){
+  try{var r=await Promise.all([rpc('prumo_propostas',{p_token:S.tk}),rpc('prumo_precos',{p_token:S.tk})]);PROP=r[0]||[];PRECOS=r[1];}
+  catch(e){toast(msgErro(e));}
+  if(S.v==='propostas')$('vista').innerHTML=vPropostas();
+  if(S.v==='leads')$('vista').innerHTML=vLeads();
+}
+function vPropostas(){
+  var abertas=PROP.filter(function(p){return p.status==='rascunho'||p.status==='enviada';}),aceitas=PROP.filter(function(p){return p.status==='aceita';});
+  var soma=function(L,k){return L.reduce(function(s,p){return s+Number(p.valores&&p.valores[k]||0);},0);};
+  return '<div class="topo"><div><h1>Propostas</h1><p>Cada contato do site gera uma proposta automática. Você também pode montar uma à mão.</p></div>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="precosForm()"><i class="ti ti-table" aria-hidden="true"></i> Tabela de preços</button><button class="btn pri" onclick="propostaForm()"><i class="ti ti-plus" aria-hidden="true"></i> Nova proposta</button></div></div>'+
+    '<div class="kpis">'+kpi('Em aberto',n(abertas.length),'rascunho ou enviada')+kpi('Valor em aberto',brl(soma(abertas,'total')),'implantação e licenças')+kpi('Aceitas',n(aceitas.length))+kpi('Valor aceito',brl(soma(aceitas,'total')),'+ '+brl(soma(aceitas,'cuidado_anual'))+' por ano de cuidado')+'</div>'+
+    '<section class="painel">'+(PROP.length?'<div class="tbl-wrap"><table><thead><tr><th>Proposta</th><th>Cliente</th><th>Origem</th><th class="n">Hotéis</th><th class="n">Aptos</th><th class="n">Total</th><th class="n">Cuidado/ano</th><th>Situação</th><th></th></tr></thead><tbody>'+
+      PROP.map(function(p,i){var v=p.valores||{};return '<tr><td><b>'+esc(p.numero)+'</b><div class="sync">'+dia(p.criada_em)+(p.validade?' · válida até '+dia(p.validade):'')+'</div></td>'+
+        '<td><b>'+esc(propNome(p))+'</b>'+(p.empresa&&p.cliente?'<div class="sync">'+esc(p.cliente)+'</div>':'')+'</td>'+
+        '<td>'+(p.origem==='auto'?'<span class="pill teste" title="Gerada pelo contato do site">Automática</span>'+(p.estimado?' <span class="pill warn" title="Aptos estimados">estimada</span>':''):'<span class="pill off">Manual</span>')+'</td>'+
+        '<td class="n">'+n((p.hoteis||[]).length)+'</td><td class="n">'+n(propAptos(p))+'</td><td class="n"><b>'+brl(v.total)+'</b></td><td class="n">'+brl(v.cuidado_anual)+'</td>'+
+        '<td><select aria-label="Situação da proposta" onchange="propStatus('+i+',this.value)">'+Object.keys(PST).map(function(k){return '<option value="'+k+'"'+(p.status===k?' selected':'')+'>'+PST[k][1]+'</option>';}).join('')+'</select></td>'+
+        '<td style="text-align:right;white-space:nowrap"><button class="btn sm" onclick="propostaForm('+i+')">Abrir</button> <button class="btn sm" onclick="propImprimir('+i+')" aria-label="Imprimir proposta"><i class="ti ti-printer" aria-hidden="true"></i></button> <button class="btn sm del" onclick="propExcluir('+i+')" aria-label="Excluir proposta"><i class="ti ti-trash" aria-hidden="true"></i></button></td></tr>';}).join('')+
+      '</tbody></table></div>':'<div class="vazio">Nenhuma proposta ainda.</div>')+'</section>';
+}
+async function propStatus(i,v){try{await rpc('prumo_proposta_status',{p_token:S.tk,p_id:PROP[i].id,p_status:v});PROP[i].status=v;$('vista').innerHTML=vPropostas();toast('Situação salva.');}catch(e){toast(msgErro(e));}}
+async function propExcluir(i){var p=PROP[i];if(!confirmar('Excluir a proposta '+p.numero+' ('+propNome(p)+')? Isso não pode ser desfeito.'))return;
+  try{await rpc('prumo_proposta_excluir',{p_token:S.tk,p_id:p.id});toast('Proposta excluída.');carregarPropostas();}catch(e){toast(msgErro(e));}}
+
+/* editor (nova ou existente) */
+function propostaForm(i,lead){
+  var p=i!=null?JSON.parse(JSON.stringify(PROP[i])):{hoteis:[{nome:'',aptos:''}],desconto_pct:0,inclui_implantacao:true,inclui_modulo:null,status:'rascunho'};
+  if(lead){p.cliente=lead.nome;p.empresa=lead.empresa;p.email=lead.email;p.fone=lead.fone;}
+  PE={i:i,p:p};
+  var modSel=p.inclui_modulo===true?'sim':p.inclui_modulo===false?'nao':'auto';
+  modal(i!=null?'Proposta '+p.numero:'Nova proposta',
+   (p.origem==='auto'?'<div class="aviso info"><i class="ti ti-robot" aria-hidden="true"></i><div>Gerada automaticamente pelo contato do site em '+dt(p.criada_em)+'.'+(p.obs?' '+esc(p.obs):'')+' Ajuste os hotéis e salve.</div></div>':'')+
+   '<form class="form" id="f-prop">'+
+   campo('p-cli','Contato',p.cliente)+campo('p-emp','Empresa / rede',p.empresa)+
+   campo('p-em','E-mail',p.email,'email')+campo('p-fo','Telefone',p.fone,'tel')+
+   '<div class="full rot" style="margin-top:6px">Hotéis</div>'+
+   '<div class="full" id="p-hs"></div>'+
+   '<div class="full"><button type="button" class="btn sm" onclick="propHotelAdd()"><i class="ti ti-plus" aria-hidden="true"></i> Adicionar hotel</button></div>'+
+   '<div class="campo"><label for="p-desc">Desconto (%)</label><input id="p-desc" type="number" min="0" max="100" step="0.5" value="'+esc(p.desconto_pct||0)+'"></div>'+
+   '<div class="campo"><label for="p-mod">Módulo Rede (Dashboard)</label><select id="p-mod"><option value="auto"'+(modSel==='auto'?' selected':'')+'>Automático (2 hotéis ou mais)</option><option value="sim"'+(modSel==='sim'?' selected':'')+'>Incluir</option><option value="nao"'+(modSel==='nao'?' selected':'')+'>Não incluir</option></select></div>'+
+   '<label class="chk"><input type="checkbox" id="p-impl"'+(p.inclui_implantacao!==false?' checked':'')+'> Cobrar implantação</label>'+
+   '<div class="campo"><label for="p-st">Situação</label><select id="p-st">'+Object.keys(PST).map(function(k){return '<option value="'+k+'"'+(p.status===k?' selected':'')+'>'+PST[k][1]+'</option>';}).join('')+'</select></div>'+
+   campo('p-val','Válida até',p.validade||'','date')+
+   '<div class="campo full"><label for="p-obs">Observações</label><textarea id="p-obs">'+esc(p.obs||'')+'</textarea></div>'+
+   '<div class="full" id="p-calc"><div class="vazio">Calculando...</div></div>'+
+   '<div class="full" id="p-msg"></div>'+
+   '<div class="full barra-acoes"><button type="button" class="btn" onclick="fecharModal()">Cancelar</button>'+(i!=null?'<button type="button" class="btn" onclick="propImprimir('+i+')"><i class="ti ti-printer" aria-hidden="true"></i> Imprimir</button>':'')+'<button class="btn pri" type="submit">Salvar proposta</button></div></form>');
+  propHoteisRender();
+  ['p-desc','p-mod','p-impl'].forEach(function(id){$(id).addEventListener('input',propSimular);$(id).addEventListener('change',propSimular);});
+  $('f-prop').addEventListener('submit',propSalvar);
+  propSimular();
+}
+function propHoteisRender(){
+  var hs=PE.p.hoteis;
+  $('p-hs').innerHTML='<div class="tbl-wrap"><table><thead><tr><th>Hotel</th><th class="n" style="width:130px">Apartamentos</th><th style="width:60px"></th></tr></thead><tbody>'+
+    hs.map(function(h,k){return '<tr><td><input aria-label="Nome do hotel '+(k+1)+'" style="width:100%;height:40px;border:1px solid var(--bd);border-radius:10px;padding:0 10px" value="'+esc(h.nome)+'" oninput="PE.p.hoteis['+k+'].nome=this.value;propSimular()"></td>'+
+      '<td><input aria-label="Apartamentos do hotel '+(k+1)+'" type="number" min="1" step="1" inputmode="numeric" style="width:100%;height:40px;border:1px solid var(--bd);border-radius:10px;padding:0 10px;text-align:right" value="'+esc(h.aptos)+'" oninput="PE.p.hoteis['+k+'].aptos=this.value;propSimular()"></td>'+
+      '<td style="text-align:right">'+(hs.length>1?'<button type="button" class="btn sm del" onclick="propHotelDel('+k+')" aria-label="Retirar hotel '+(k+1)+'"><i class="ti ti-x" aria-hidden="true"></i></button>':'')+'</td></tr>';}).join('')+'</tbody></table></div>';
+}
+function propHotelAdd(){PE.p.hoteis.push({nome:'',aptos:''});propHoteisRender();propSimular();}
+function propHotelDel(k){PE.p.hoteis.splice(k,1);propHoteisRender();propSimular();}
+function propDados(){
+  var m=$('p-mod').value;
+  return {id:PE.i!=null?PE.p.id:'',cliente:$('p-cli').value,empresa:$('p-emp').value,email:$('p-em').value,fone:$('p-fo').value,
+    hoteis:PE.p.hoteis.map(function(h,k){return {nome:String(h.nome||'').trim()||('Hotel '+(k+1)),aptos:Math.max(0,parseInt(h.aptos,10)||0)};}),
+    desconto_pct:$('p-desc').value||0,inclui_implantacao:$('p-impl').checked,inclui_modulo:m==='auto'?null:m==='sim',
+    status:$('p-st').value,validade:$('p-val').value,obs:$('p-obs').value};
+}
+function propSimular(){clearTimeout(_simT);_simT=setTimeout(async function(){
+  var box=$('p-calc');if(!box)return;
+  try{var v=await rpc('prumo_proposta_simular',{p_token:S.tk,d:propDados()});if($('p-calc'))$('p-calc').innerHTML=propResumo(v);}
+  catch(e){if($('p-calc'))$('p-calc').innerHTML='<div class="erro">'+esc(msgErro(e))+'</div>';}
+},300);}
+function propResumo(v){
+  var lin=function(a,b,forte){return '<tr><td'+(forte?' style="font-weight:700"':'')+'>'+a+'</td><td class="n"'+(forte?' style="font-weight:700"':'')+'>'+b+'</td></tr>';};
+  return '<div style="background:var(--s1);border-radius:16px;padding:16px 18px"><div class="rot" style="margin-bottom:8px">Cálculo</div><table><tbody>'+
+    (v.itens||[]).map(function(it){return lin('Licença · '+esc(it.hotel)+' <span class="sync" style="display:inline">('+n(it.aptos)+' aptos, faixa '+esc(it.faixa||'—')+')</span>',brl(it.valor));}).join('')+
+    (v.modulo?lin('Módulo Rede (Dashboard da rede)',brl(v.modulo)):'')+
+    (v.implantacao?lin('Implantação ('+n(v.hoteis)+(v.hoteis>1?' hotéis':' hotel')+')',brl(v.implantacao)):'')+
+    (v.desconto?lin('Desconto de '+String(v.desconto_pct).replace('.',',')+'%','− '+brl(v.desconto)):'')+
+    lin('Total (pagamento único)',brl(v.total),true)+
+    lin('Plano de cuidado ('+v.cuidado_pct+'% ao ano das licenças)',brl(v.cuidado_anual)+' /ano · '+brl(v.cuidado_mensal)+' /mês')+
+    lin('Primeiro ano',brl(v.primeiro_ano),true)+
+    lin('Infraestrutura (paga pelo cliente)',v.infra_mensal?brl(v.infra_mensal)+' /mês':'R$ 0 no plano gratuito')+
+    lin('Hora técnica extra',brl(v.hora))+
+    '</tbody></table></div>';
+}
+async function propSalvar(ev){ev.preventDefault();var bt=ev.target.querySelector('.btn.pri');bt.disabled=true;
+  try{var r=await rpc('prumo_proposta_salvar',{p_token:S.tk,d:propDados()});fecharModal();toast('Proposta salva.');await carregarPropostas();}
+  catch(e){$('p-msg').innerHTML='<div class="erro">'+esc(msgErro(e))+'</div>';bt.disabled=false;}}
+
+/* documento para imprimir / salvar em PDF */
+function propImprimir(i){
+  var p=PROP[i],v=p.valores||{},w=window.open('','_blank');
+  if(!w){toast('Libere pop-ups para imprimir.');return;}
+  var lin=function(a,b,c){return '<tr'+(c?' class="'+c+'"':'')+'><td>'+a+'</td><td class="n">'+b+'</td></tr>';};
+  w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Proposta '+esc(p.numero)+' - '+esc(propNome(p))+'</title>'+
+   '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">'+
+   '<style>@page{size:A4;margin:18mm}body{font-family:Inter,Arial,sans-serif;color:#0E1116;font-size:12pt;line-height:1.45;margin:0}h1,h2,.m{font-family:"Space Grotesk",Arial,sans-serif;letter-spacing:-.02em}'+
+   '.cab{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1FCB86;padding-bottom:14px;margin-bottom:22px}.m{font-size:28pt}.m span{color:#1FCB86}'+
+   'h1{font-size:20pt;margin:0 0 4px}h2{font-size:13pt;margin:24px 0 8px}.mut{color:#4A5568;font-size:10.5pt}table{width:100%;border-collapse:collapse}td{padding:8px 0;border-bottom:1px solid #E2E8F0;vertical-align:top}'+
+   '.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tot td{font-weight:700;border-top:2px solid #0E1116;border-bottom:0;font-size:13pt}.sub td{color:#4A5568}ul{padding-left:18px;margin:6px 0}li{margin:3px 0}'+
+   '.rod{margin-top:32px;padding-top:12px;border-top:1px solid #E2E8F0;font-size:9.5pt;color:#4A5568}</style></head><body>'+
+   '<div class="cab"><div class="m">prumo<span>.</span></div><div class="mut" style="text-align:right">Proposta <b>'+esc(p.numero)+'</b><br>Emitida em '+dia(p.atualizada_em||p.criada_em)+(p.validade?'<br>Válida até '+dia(p.validade):'')+'</div></div>'+
+   '<h1>Sistema de manutenção Prumo</h1><div class="mut">Para <b>'+esc(propNome(p))+'</b>'+(p.empresa&&p.cliente?' · aos cuidados de '+esc(p.cliente):'')+'</div>'+
+   '<h2>Investimento</h2><table>'+
+   (v.itens||[]).map(function(it){return lin('Licença de uso · '+esc(it.hotel)+'<div class="mut">'+n(it.aptos)+' apartamentos · faixa '+esc(it.faixa||'')+'</div>',brl(it.valor));}).join('')+
+   (v.modulo?lin('Módulo Rede<div class="mut">Dashboard único com todos os hotéis da rede</div>',brl(v.modulo)):'')+
+   (v.implantacao?lin('Implantação<div class="mut">Configuração, cadastro de apartamentos e áreas, treinamento da equipe</div>',brl(v.implantacao)):'')+
+   (v.desconto?lin('Desconto ('+String(v.desconto_pct).replace('.',',')+'%)','− '+brl(v.desconto),'sub'):'')+
+   lin('Total',brl(v.total),'tot')+'</table>'+
+   '<h2>Depois da implantação</h2><table>'+
+   lin('Plano de cuidado<div class="mut">Atualizações, correções, suporte e cópias de segurança · '+v.cuidado_pct+'% ao ano do valor das licenças</div>',brl(v.cuidado_anual)+' /ano<div class="mut">ou '+brl(v.cuidado_mensal)+' /mês</div>')+
+   lin('Horas técnicas extras<div class="mut">Melhorias e ajustes sob demanda</div>',brl(v.hora)+' /hora')+
+   lin('Infraestrutura<div class="mut">'+esc(v.infra_texto||'')+'</div>',v.infra_mensal?brl(v.infra_mensal)+' /mês':'R$ 0')+'</table>'+
+   '<h2>Inclui</h2><ul><li>Site de cada hotel e aplicativo de campo para a equipe, com fotos e alertas no celular</li><li>Chamados, preventivas, checklists, controle de gastos e relatórios em PDF</li>'+(v.modulo?'<li>Dashboard da rede com ranking, gráficos e relatório consolidado</li>':'')+'<li>Licença de uso por hotel, nos termos do contrato</li></ul>'+
+   (p.obs&&p.origem!=='auto'?'<h2>Observações</h2><div>'+esc(p.obs).replace(/\n/g,'<br>')+'</div>':'')+
+   '<div class="rod">Valores em reais. Condições de pagamento e prazos conforme contrato. Proposta sujeita a confirmação após a validade.</div>'+
+   '<script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script></body></html>');
+  w.document.close();
+}
+
+/* tabela de precos */
+function precosForm(){
+  var c=JSON.parse(JSON.stringify(PRECOS||{faixas:[]}));PE={c:c};
+  modal('Tabela de preços','<div class="aviso info"><i class="ti ti-info-circle" aria-hidden="true"></i><div>Vale para as propostas novas e para as que você abrir e salvar de novo. As já salvas mantêm o valor calculado.</div></div>'+
+   '<form class="form" id="f-prec"><div class="full rot">Licença por hotel (pelo número de apartamentos)</div><div class="full" id="pr-fx"></div>'+
+   '<div class="full"><button type="button" class="btn sm" onclick="PE.c.faixas.splice(PE.c.faixas.length-1,0,{ate:\'\',valor:\'\'});precosFx()"><i class="ti ti-plus" aria-hidden="true"></i> Adicionar faixa</button></div>'+
+   campo('pr-mod','Módulo Rede (R$)',c.modulo_rede,'number',{attrs:'min="0" step="1"'})+campo('pr-modmin','Módulo Rede a partir de (hotéis)',c.modulo_rede_min_hoteis,'number',{attrs:'min="1" step="1"'})+
+   campo('pr-ib','Implantação base (R$)',c.implantacao_base,'number',{attrs:'min="0" step="1"'})+campo('pr-ih','Implantação por hotel (R$)',c.implantacao_hotel,'number',{attrs:'min="0" step="1"'})+
+   campo('pr-cui','Plano de cuidado (% ao ano)',c.cuidado_pct,'number',{attrs:'min="0" max="100" step="0.5"'})+campo('pr-hora','Hora técnica (R$)',c.hora,'number',{attrs:'min="0" step="1"'})+
+   campo('pr-val','Validade da proposta (dias)',c.validade_dias,'number',{attrs:'min="1" step="1"'})+campo('pr-apt','Aptos por hotel quando o contato não informa',c.aptos_padrao,'number',{attrs:'min="1" step="1"'})+
+   campo('pr-inf','Infraestrutura estimada (R$/mês)',c.infra_mensal,'number',{attrs:'min="0" step="1"',dica:'Paga pelo cliente. 0 = plano gratuito.'})+
+   '<div class="campo full"><label for="pr-inft">Texto sobre a infraestrutura</label><textarea id="pr-inft">'+esc(c.infra_texto||'')+'</textarea></div>'+
+   '<div class="full" id="pr-msg"></div><div class="full barra-acoes"><button type="button" class="btn" onclick="fecharModal()">Cancelar</button><button class="btn pri" type="submit">Salvar tabela</button></div></form>');
+  precosFx();
+  $('f-prec').addEventListener('submit',precosSalvar);
+}
+function precosFx(){var F=PE.c.faixas;
+  $('pr-fx').innerHTML='<div class="tbl-wrap"><table><thead><tr><th>Até quantos aptos</th><th class="n">Valor da licença (R$)</th><th></th></tr></thead><tbody>'+F.map(function(f,k){var ult=k===F.length-1;
+    return '<tr><td>'+(ult?'<span class="sync">Acima da faixa anterior</span>':'<input aria-label="Limite da faixa '+(k+1)+'" type="number" min="1" step="1" style="width:140px;height:40px;border:1px solid var(--bd);border-radius:10px;padding:0 10px" value="'+esc(f.ate)+'" oninput="PE.c.faixas['+k+'].ate=this.value">')+'</td>'+
+      '<td class="n"><input aria-label="Valor da faixa '+(k+1)+'" type="number" min="0" step="1" style="width:160px;height:40px;border:1px solid var(--bd);border-radius:10px;padding:0 10px;text-align:right" value="'+esc(f.valor)+'" oninput="PE.c.faixas['+k+'].valor=this.value"></td>'+
+      '<td style="text-align:right">'+(!ult&&F.length>2?'<button type="button" class="btn sm del" onclick="PE.c.faixas.splice('+k+',1);precosFx()" aria-label="Retirar faixa"><i class="ti ti-x" aria-hidden="true"></i></button>':'')+'</td></tr>';}).join('')+'</tbody></table></div>';}
+async function precosSalvar(ev){ev.preventDefault();
+  var F=PE.c.faixas.map(function(f,k,a){return {ate:k===a.length-1?null:parseInt(f.ate,10),valor:Number(f.valor)};});
+  for(var k=0;k<F.length-1;k++){if(!(F[k].ate>0)||(k>0&&F[k].ate<=F[k-1].ate)){$('pr-msg').innerHTML='<div class="erro">Os limites das faixas precisam ser números crescentes.</div>';return;}}
+  if(F.some(function(f){return !(f.valor>=0);})){$('pr-msg').innerHTML='<div class="erro">Preencha o valor de todas as faixas.</div>';return;}
+  var g=function(id){return $(id).value;};
+  try{PRECOS=await rpc('prumo_precos_salvar',{p_token:S.tk,d:{faixas:F,modulo_rede:g('pr-mod'),modulo_rede_min_hoteis:g('pr-modmin'),implantacao_base:g('pr-ib'),implantacao_hotel:g('pr-ih'),cuidado_pct:g('pr-cui'),hora:g('pr-hora'),validade_dias:g('pr-val'),aptos_padrao:g('pr-apt'),infra_mensal:g('pr-inf'),infra_texto:g('pr-inft')}});
+    fecharModal();toast('Tabela de preços salva.');}
+  catch(e){$('pr-msg').innerHTML='<div class="erro">'+esc(msgErro(e))+'</div>';}}
 
 /* ---------- modal ---------- */
 function modal(t,html){fecharModal();var f=document.createElement('div');f.className='fundo';f.id='fundo';
